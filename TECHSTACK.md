@@ -1,8 +1,2 @@
-# 🛠️ Technologies Used — Internal Equipment Handover & Custody System
-
-- ASP.NET Core
-- SQL Server
-- React
-- QR Codes
-- Serilog
-- Docker
+# Tech stack
+Python 3.12, FastAPI, SQLAlchemy, PostgreSQL (SQLite for local runs), qrcode, plain HTML/JS front end, Docker.
