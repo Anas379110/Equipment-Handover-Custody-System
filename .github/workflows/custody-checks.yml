@@ -18,6 +18,6 @@ jobs:
           set -eu
           docker build -t custody-checks backend
           docker run -d --name custody-checks -p 127.0.0.1:18080:8000 -e DATABASE_URL=sqlite:////tmp/empty-custody.db custody-checks
-          trap 'docker rm -f custody-checks' EXIT
-          curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:18080/health
+          trap 'docker logs custody-checks; docker rm -f custody-checks' EXIT
+          curl --fail --retry 15 --retry-all-errors --retry-delay 1 --max-time 4 http://127.0.0.1:18080/health
           docker exec custody-checks python -c "import sqlite3; c=sqlite3.connect('/tmp/empty-custody.db'); assert all(c.execute('select count(*) from '+t).fetchone()[0]==0 for t in ['assets','handovers','audit_log'])"
