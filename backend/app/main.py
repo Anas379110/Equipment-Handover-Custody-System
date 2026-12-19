@@ -1,13 +1,15 @@
 import csv
 import io
 import os
+import secrets
 from typing import Literal
 import qrcode
-from fastapi import FastAPI, Header, HTTPException, Depends
+from fastapi import FastAPI, Header, HTTPException, Depends, Request
 from fastapi.responses import FileResponse, Response, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from qrcode.image.pure import PyPNGImage
 from .db import engine, Session, Base
 from .models import Asset, Handover, AuditLog
 
@@ -27,8 +29,16 @@ def db():
 
 
 def need_admin(x_admin_token: str = Header(default="")):
-    if not ADMIN_TOKEN or x_admin_token != ADMIN_TOKEN:
+    if not ADMIN_TOKEN or not secrets.compare_digest(x_admin_token.encode(), ADMIN_TOKEN.encode()):
         raise HTTPException(401, "admin token required")
+
+
+@app.middleware("http")
+async def protect_api_cache(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 class AssetIn(BaseModel):
@@ -56,10 +66,11 @@ def audit(s, action, detail):
 
 @app.get("/health")
 def health(s=Depends(db)):
-    return {"status": "ok", "assets": len(s.scalars(select(Asset.id)).all())}
+    s.execute(select(1))
+    return {"status": "ok"}
 
 
-@app.get("/api/assets")
+@app.get("/api/assets", dependencies=[Depends(need_admin)])
 def assets(s=Depends(db)):
     return [asset_out(a) for a in s.scalars(select(Asset).order_by(Asset.code))]
 
@@ -75,7 +86,7 @@ def add_asset(body: AssetIn, s=Depends(db)):
     return asset_out(a)
 
 
-@app.get("/api/assets/{code}")
+@app.get("/api/assets/{code}", dependencies=[Depends(need_admin)])
 def one(code: str, s=Depends(db)):
     a = s.scalar(select(Asset).where(Asset.code == code))
     if not a:
@@ -84,12 +95,12 @@ def one(code: str, s=Depends(db)):
                                          "condition": h.condition, "notes": h.notes} for h in a.handovers]}
 
 
-@app.get("/api/assets/{code}/qr.png")
+@app.get("/api/assets/{code}/qr.png", dependencies=[Depends(need_admin)])
 def qr(code: str, s=Depends(db)):
     if not s.scalar(select(Asset.id).where(Asset.code == code)):
         raise HTTPException(404, "asset not found")
     buf = io.BytesIO()
-    qrcode.make(f"/api/assets/{code}").save(buf, format="PNG")
+    qrcode.make(f"/api/assets/{code}", image_factory=PyPNGImage).save(buf)
     return Response(buf.getvalue(), media_type="image/png")
 
 

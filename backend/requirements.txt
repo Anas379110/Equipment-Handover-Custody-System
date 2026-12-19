@@ -2,6 +2,7 @@ fastapi
 uvicorn[standard]
 sqlalchemy>=2
 psycopg2-binary
-qrcode[pil]
+qrcode
+pypng
 pydantic>=2
 httpx

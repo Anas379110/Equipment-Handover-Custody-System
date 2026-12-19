@@ -11,9 +11,9 @@ Live: https://equipment-custody-system.onrender.com/
 - Per-asset history (`/api/assets/{code}`)
 - Audit log of every asset creation and handover
 - Custody report as CSV
-- Writes, the audit log and the report need the admin token (`X-Admin-Token`, set with `ADMIN_TOKEN`)
+- Asset list, history, QR, writes, audit and report all require the admin token (`X-Admin-Token`, set with `ADMIN_TOKEN`). The public landing page shows no records.
 - Small web page for the asset list, handovers and audit log
-- Sample assets load on first start
+- The server does not seed records on startup. For local development only, you can run `python seed.py` with a disposable local SQLite database. Do not run it with production settings.
 
 ## Run
 ```
@@ -21,8 +21,10 @@ cd backend
 pip install -r requirements.txt
 ADMIN_TOKEN=choose-one uvicorn app.main:app
 ```
-Or `docker compose up --build`. Set `DATABASE_URL` for PostgreSQL; without it SQLite is used.
+Or set `CUSTODY_ADMIN_TOKEN` and `CUSTODY_DB_PASSWORD` in your local secret environment before `docker compose up --build`. Use a generated URL-safe database password. Set `DATABASE_URL` for PostgreSQL; without it SQLite is used.
 
 ## Stack
 Python, FastAPI, SQLAlchemy, PostgreSQL, Docker.
 ASP.NET Core, SQL Server, React and Serilog are not part of this version.
+
+Use real custody records only behind a reviewed internal deployment with individual staff sign-in and role checks. This patch still uses a shared admin token. No database migration is included.

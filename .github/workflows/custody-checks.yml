@@ -1,0 +1,23 @@
+name: Custody checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements.txt
+      - run: python -m unittest discover -s tests -v
+        working-directory: backend
+      - name: Verify image startup with an isolated empty database
+        run: |
+          set -eu
+          docker build -t custody-checks backend
+          docker run -d --name custody-checks -p 127.0.0.1:18080:8000 -e DATABASE_URL=sqlite:////tmp/empty-custody.db custody-checks
+          trap 'docker rm -f custody-checks' EXIT
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:18080/health
+          docker exec custody-checks python -c "import sqlite3; c=sqlite3.connect('/tmp/empty-custody.db'); assert all(c.execute('select count(*) from '+t).fetchone()[0]==0 for t in ['assets','handovers','audit_log'])"

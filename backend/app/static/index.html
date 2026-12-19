@@ -3,19 +3,78 @@
 <meta property="og:title" content="Equipment Handover &amp; Custody System"><meta property="og:description" content="Who has which asset, who handed it over, when and in what condition, with QR codes and an audit log."><meta property="og:image" content="https://raw.githubusercontent.com/Anas379110/Equipment-Handover-Custody-System/main/backend/app/static/preview.png"><meta property="og:type" content="website">
 <style>body{font-family:system-ui;margin:0;background:#f4f6fa;color:#1c2333}header{background:#1c2f55;color:#fff;padding:16px 24px}main{max-width:980px;margin:auto;padding:20px}
 .p{background:#fff;border-radius:10px;padding:16px;margin-bottom:14px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid #e5e8ef;font-size:14px}
-input,select,button{padding:8px;font:inherit;margin:3px}button{background:#3b6fd4;color:#fff;border:0;border-radius:6px;cursor:pointer}img{width:54px;height:54px}small{color:#667}</style></head><body>
+input,select,button{padding:8px;font:inherit;margin:3px}button{background:#3b6fd4;color:#fff;border:0;border-radius:6px;cursor:pointer}img{width:54px;height:54px}small{color:#667}.table-scroll{overflow-x:auto}.scroll-note{display:none;color:#556}@media(max-width:520px){.table-scroll:has(td)+.scroll-note{display:block;margin-top:5px}}input,select{max-width:100%;box-sizing:border-box}</style></head><body>
 <header><b>Equipment Handover &amp; Custody System</b></header><main>
-<div class="p"><b>Assets</b><table id="t"></table></div>
-<div class="p"><b>Record a handover</b> <small>(admin token required)</small><br><input id="tok" type="password" placeholder="admin token">
+<div class="p"><label for="tok">Admin token</label> <input id="tok" type="password" autocomplete="off"> <button id="open">Unlock assets</button> <button id="lock">Lock</button> <span id="status" role="status">Unlock to see assets.</span></div>
+<div class="p"><b>Assets</b><div class="table-scroll"><table id="t"></table></div><small class="scroll-note">Swipe the table sideways to see all columns.</small></div>
+<div class="p"><b>Record a handover</b><br>
 <select id="as"></select><input id="fr" placeholder="from (current holder, empty = store)"><input id="to" placeholder="to"><select id="co"><option>new</option><option selected>good</option><option>fair</option><option>damaged</option></select><input id="no" placeholder="notes"><button onclick="ho()">Save</button> <span id="msg"></span></div>
 <div class="p"><b>Audit log</b> <button onclick="au()">Load</button><table id="au"></table></div></main><script>
-const H=()=>({'X-Admin-Token':document.getElementById('tok').value,'Content-Type':'application/json'});
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));let A=[];
-async function load(){A=await (await fetch('/api/assets')).json();
-document.getElementById('t').innerHTML='<tr><th>QR</th><th>Code</th><th>Name</th><th>Holder</th><th>Condition</th><th>Handovers</th></tr>'+A.map(a=>`<tr><td><img src="/api/assets/${a.code}/qr.png"></td><td>${esc(a.code)}</td><td>${esc(a.name)}</td><td>${esc(a.holder||'store')}</td><td>${a.condition}</td><td>${a.handovers}</td></tr>`).join('');
-document.getElementById('as').innerHTML=A.map(a=>`<option value="${a.id}">${esc(a.code)}</option>`).join('')}
-async function ho(){const r=await fetch('/api/handovers',{method:'POST',headers:H(),body:JSON.stringify({asset_id:+as.value,from_person:fr.value,to_person:to.value,condition:co.value,notes:no.value})});
-msg.textContent=r.ok?'Saved':(await r.json()).detail||('Error '+r.status);load()}
-async function au(){const r=await fetch('/api/audit',{headers:H()});if(!r.ok){document.getElementById('au').innerHTML='<tr><td>admin token required</td></tr>';return}
-document.getElementById('au').innerHTML=(await r.json()).map(x=>`<tr><td>${x.at.slice(0,19)}</td><td>${esc(x.action)}</td><td>${esc(x.detail)}</td></tr>`).join('')}
-load();</script></body></html>
+const el=id=>document.getElementById(id);
+let token='', generation=0;
+const urls=new Set();
+const headers=()=>({'X-Admin-Token':token,'Content-Type':'application/json'});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const status=text=>el('status').textContent=text;
+function clearRows(){
+  for(const url of urls) URL.revokeObjectURL(url);
+  urls.clear();
+  for(const id of ['t','as','au']) el(id).replaceChildren();
+}
+function lock(){
+  token=''; generation++; clearRows();
+  for(const id of ['tok','fr','to','no']) el(id).value='';
+  el('msg').textContent='';
+  status('Unlock to see assets.');
+}
+async function load(){
+  const version=++generation;
+  clearRows();
+  if(!token) return;
+  try {
+    const response=await fetch('/api/assets',{headers:headers()});
+    if(version!==generation) return;
+    if(response.status===401){lock();status('Admin token was not accepted.');return;}
+    if(!response.ok) throw Error('load');
+    const assets=await response.json();
+    if(version!==generation) return;
+    el('t').innerHTML='<tr><th>QR</th><th>Code</th><th>Name</th><th>Holder</th><th>Condition</th><th>Handovers</th></tr>'+assets.map(a=>`<tr><td><img alt="QR code" data-code="${esc(a.code)}" hidden></td><td>${esc(a.code)}</td><td>${esc(a.name)}</td><td>${esc(a.holder||'store')}</td><td>${esc(a.condition)}</td><td>${esc(a.handovers)}</td></tr>`).join('');
+    el('as').innerHTML=assets.map(a=>`<option value="${esc(a.id)}">${esc(a.code)}</option>`).join('');
+    status(assets.length?'Assets unlocked.':'No assets yet.');
+    for(const img of el('t').querySelectorAll('img')){
+      fetch('/api/assets/'+encodeURIComponent(img.dataset.code)+'/qr.png',{headers:headers()})
+        .then(async r=>{
+          if(!r.ok || version!==generation) return;
+          const data=await r.blob();
+          if(version!==generation) return;
+          const url=URL.createObjectURL(data); urls.add(url); img.src=url; img.hidden=false;
+        }).catch(()=>{});
+    }
+  } catch { if(version===generation) status('Could not load assets. Try again.'); }
+}
+el('open').addEventListener('click',()=>{token=el('tok').value; el('tok').value=''; status('Unlock to see assets.'); load();});
+el('lock').addEventListener('click',lock);
+async function ho(){
+  if(!token || !el('as').value){el('msg').textContent='Unlock and select an asset first.';return;}
+  const version=generation;
+  try {
+    const r=await fetch('/api/handovers',{method:'POST',headers:headers(),body:JSON.stringify({asset_id:+el('as').value,from_person:el('fr').value,to_person:el('to').value,condition:el('co').value,notes:el('no').value})});
+    if(version!==generation) return;
+    if(r.status===401){lock();status('Admin token was not accepted.');return;}
+    el('msg').textContent=r.ok?'Saved':'Not saved. Check the asset and handover details.';
+    if(r.ok) load();
+  } catch {if(version===generation) el('msg').textContent='Could not save. Check the current record before retrying.';}
+}
+async function au(){
+  if(!token){status('Unlock to see the audit log.');return;}
+  const version=generation;
+  try {
+    const r=await fetch('/api/audit',{headers:headers()});
+    if(version!==generation) return;
+    if(r.status===401){lock();status('Admin token was not accepted.');return;}
+    if(!r.ok) throw Error('audit');
+    const rows=await r.json();
+    if(version===generation) el('au').innerHTML=rows.map(x=>`<tr><td>${esc(x.at.slice(0,19))}</td><td>${esc(x.action)}</td><td>${esc(x.detail)}</td></tr>`).join('');
+  } catch {if(version===generation) status('Could not load the audit log.');}
+}
+</script></body></html>

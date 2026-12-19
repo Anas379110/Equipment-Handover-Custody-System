@@ -1,11 +1,11 @@
 services:
   db:
     image: postgres:16
-    environment: {POSTGRES_DB: custody, POSTGRES_USER: custody, POSTGRES_PASSWORD: change-me}
+    environment: {POSTGRES_DB: custody, POSTGRES_USER: custody, POSTGRES_PASSWORD: "${CUSTODY_DB_PASSWORD:?Set CUSTODY_DB_PASSWORD}"}
   web:
     build: ./backend
     environment:
-      DATABASE_URL: postgresql://custody:change-me@db:5432/custody
-      ADMIN_TOKEN: change-me-locally
+      DATABASE_URL: postgresql://custody:${CUSTODY_DB_PASSWORD:?Set CUSTODY_DB_PASSWORD}@db:5432/custody
+      ADMIN_TOKEN: ${CUSTODY_ADMIN_TOKEN:?Set CUSTODY_ADMIN_TOKEN}
     ports: ["8000:8000"]
     depends_on: [db]
